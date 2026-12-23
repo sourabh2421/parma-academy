@@ -2,10 +2,19 @@ import { useRef, useState } from 'react'
 import SEO from '../components/SEO.jsx'
 import emailjs from '@emailjs/browser'
 import { seoConfig } from '../seo/seoConfig.js'
+import FormStatus from '../components/FormStatus.jsx'
+import {
+  FORM_UNAVAILABLE_MESSAGE,
+  isEmailJsConfigured,
+} from '../services/formSubmission.js'
 
 function EmployeePage() {
   const form = useRef()
   const [submitting, setSubmitting] = useState(false)
+  const [status, setStatus] = useState(null)
+  const emailConfigured = isEmailJsConfigured(
+    import.meta.env.VITE_EMPLOYEE_TEMPLATE_ID,
+  )
   const canonicalUrl = `${seoConfig.siteUrl}/employee`
 
   const employeeSchema = {
@@ -29,12 +38,18 @@ function EmployeePage() {
     const formData = new FormData(form.current)
     const honeypot = formData.get('website_url')
     if (honeypot) {
-      // Anti-bot honeypot triggered: pretend success to deceive bot
-      alert('Employee form submitted successfully!')
-      e.target.reset()
+      // Anti-bot honeypot triggered: silently drop. Never show a fake
+      // success message — a real user must not be misled into thinking
+      // their form was sent when it was not.
       return
     }
 
+    if (!emailConfigured) {
+      setStatus({ type: 'error', message: FORM_UNAVAILABLE_MESSAGE })
+      return
+    }
+
+    setStatus(null)
     setSubmitting(true)
     emailjs
       .sendForm(
@@ -44,12 +59,20 @@ function EmployeePage() {
         import.meta.env.VITE_EMAIL_PUBLIC_KEY,
       )
       .then(() => {
-        alert('Employee form submitted successfully!')
+        setStatus({
+          type: 'success',
+          message:
+            'Employee form submitted successfully. The school will contact you if there is a suitable opening.',
+        })
         e.target.reset()
       })
       .catch((error) => {
         console.error(error)
-        alert('Failed to submit form.')
+        setStatus({
+          type: 'error',
+          message:
+            'Something went wrong and your form was not sent. Please try again, or contact the school directly below.',
+        })
       })
       .finally(() => {
         setSubmitting(false)
@@ -188,6 +211,15 @@ function EmployeePage() {
               placeholder="Tell us about your profile"
             />
           </div>
+          <FormStatus
+            status={
+              status ??
+              (emailConfigured
+                ? null
+                : { type: 'error', message: FORM_UNAVAILABLE_MESSAGE })
+            }
+            fallbackSubject="Employment enquiry — Parma Academy"
+          />
           <button
             type="submit"
             disabled={submitting}
